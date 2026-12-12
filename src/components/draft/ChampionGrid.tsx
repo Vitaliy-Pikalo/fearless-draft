@@ -16,6 +16,9 @@ export function ChampionGrid(props: {
   teamName: (id: TeamId) => string;
   /** "backup": champions already in this draft stay clickable (a backup can be a planned ban). */
   mode: "pick" | "backup";
+  /** Scouted opponent pick counts (GRID), shown as a badge on tiles. */
+  scoutPicks?: Map<string, number>;
+  scoutTeam?: string;
   onPick: (championId: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -80,11 +83,14 @@ export function ChampionGrid(props: {
           const lock = lockInfo.get(c.id);
           const locked = !isFree(c.id);
           const used = props.mode === "pick" && usedThisGame.has(c.id);
+          const scouted = props.scoutPicks?.get(c.id);
           const title = locked && lock
             ? `${c.name} — picked by ${props.teamName(lock.pickedBy)} in G${lock.gameNumber}`
             : used
               ? `${c.name} — already in this draft`
-              : c.name;
+              : scouted
+                ? `${c.name} — ${props.scoutTeam ?? "opponent"} picked ${scouted}× recently`
+                : c.name;
           return (
             <li key={c.id}>
               <button
@@ -93,8 +99,13 @@ export function ChampionGrid(props: {
                 onClick={() => props.onPick(c.id)}
                 title={title}
                 aria-label={title}
-                className="flex w-full flex-col items-center gap-0.5 rounded p-1 text-[11px] hover:bg-zinc-800 disabled:cursor-not-allowed"
+                className="relative flex w-full flex-col items-center gap-0.5 rounded p-1 text-[11px] hover:bg-zinc-800 disabled:cursor-not-allowed"
               >
+                {scouted ? (
+                  <span className="absolute right-0 top-0 z-10 rounded bg-amber-500 px-1 text-[10px] font-semibold text-zinc-950">
+                    {scouted}
+                  </span>
+                ) : null}
                 <ChampionIcon
                   version={props.version}
                   id={c.id}

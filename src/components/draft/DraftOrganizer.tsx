@@ -23,6 +23,8 @@ import { GameControls } from "./GameControls";
 import { LockedPool } from "./LockedPool";
 import { SeriesBar } from "./SeriesBar";
 import { SlotPlanner, type GridMode } from "./SlotPlanner";
+import { OpponentScout, loadStoredReport } from "./OpponentScout";
+import type { OpponentReport } from "@/lib/grid/types";
 import { TeamColumn } from "./TeamColumn";
 
 const DEFAULT_TEAMS: [Team, Team] = [
@@ -50,6 +52,11 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
   const [selectedSlot, setSelectedSlot] = useState<DraftSlotIndex | null>(0);
   const [error, setError] = useState<string | null>(null);
   const [gridMode, setGridMode] = useState<GridMode>("pick");
+  const [scoutReport, setScoutReport] = useState<OpponentReport | null>(() => loadStoredReport());
+  const scoutPicks = useMemo(
+    () => new Map((scoutReport?.picks ?? []).map((p) => [p.championId, p.count])),
+    [scoutReport],
+  );
 
   const series = history.present;
   const game = series.games.find((g) => g.number === gameNo)!;
@@ -179,6 +186,8 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
               forTeamId={selectedTeamId}
               teamName={teamName}
               mode={gridMode}
+              scoutPicks={scoutPicks}
+              scoutTeam={scoutReport?.team.nameShortened || scoutReport?.team.name}
               onPick={pick}
             />
           )}
@@ -195,6 +204,13 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
           />
           <GameControls series={series} game={game} teamName={teamName} dispatch={dispatch} />
           <LockedPool pool={pool} champions={byId} version={data.version} teamName={teamName} />
+          <OpponentScout
+            defaultTeam={series.teams[1].name === "Opponent" ? "" : series.teams[1].name}
+            report={scoutReport}
+            onReport={setScoutReport}
+            champions={byId}
+            version={data.version}
+          />
         </div>
         <TeamColumn side="red" teamName={teamName(game.redTeamId)} {...columnProps} />
       </div>
