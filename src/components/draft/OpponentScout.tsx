@@ -97,7 +97,9 @@ export function OpponentScout(props: {
           </Btn>
         )}
       </form>
-      <p className="text-xs text-zinc-500">Official esports data from GRID (Riot Games Open Access). Needs GRID_API_KEY on the server.</p>
+      <p className="text-xs text-zinc-500">
+        Official esports data from GRID, read on the server from a local copy of the hackathon data (or the GRID API).
+      </p>
       {error && <p role="alert" className="text-amber-400">{error}</p>}
 
       {r && (

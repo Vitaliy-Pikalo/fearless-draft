@@ -49,3 +49,8 @@ next-env.d.ts
 .idea/dictionaries/
 .idea/httpRequests/
 .idea/dataSources.local.xml
+
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl

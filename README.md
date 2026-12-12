@@ -4,7 +4,7 @@ A coach tool for planning League of Legends pick/ban drafts across a best-of-5 s
 
 Built for the Cloud9 × JetBrains "Sky's the Limit" hackathon (Category 2: League of Legends macro scouting and draft management).
 
-**Live demo:** https://fearless-draft-mu.vercel.app (plans are saved in your browser; opponent scouting needs a GRID key, see below)
+**Live demo:** https://fearless-draft-mu.vercel.app (plans are saved in your browser; opponent scouting runs locally with the hackathon data, see below)
 
 ## The problem
 
@@ -17,7 +17,7 @@ In Fearless Draft, a champion picked in one game of a series can't be picked aga
 - **Plan across the series.** Planned games count toward later locks, so you can test "what if we spend Azir in G1?". When an earlier edit invalidates a later pick or backup, the slot is outlined in red. Nothing is silently deleted.
 - **Backups and notes per slot.** Up to 3 ranked backups ("if Azir is banned, go Orianna"), one-click "use", and a short note.
 - **Series flow.** Set results, see the score, and get the side chooser for the next game (the loser of the previous game). The series ends at 3 wins.
-- **Opponent scouting with official GRID data.** Enter a team name to pull their recent series from GRID and see what they pick, what they ban, and what gets banned against them. Their pick counts show as badges on the champion grid.
+- **Opponent scouting with official GRID data.** Enter a team name to analyse their recent series from the hackathon's GRID data: what they pick, what they ban, and what gets banned against them. Their pick counts show as badges on the champion grid.
 - **Undo/redo** (Ctrl+Z / Ctrl+Y). The plan is saved in the browser.
 - **Share links.** "Share" copies a link that opens the exact plan on another device; incoming plans ask Keep it / Discard before replacing yours, and are rebuilt through the same rule checks. (Built by JetBrains Junie from a task prompt.)
 - **Example plan on first visit** (made-up data) so every feature is visible right away; "Load example" brings it back, "New series" starts empty.
@@ -35,14 +35,18 @@ npm run dev               # http://localhost:3000
 
 ### Opponent scouting (optional)
 
-Scouting needs a GRID API key from the hackathon's GRID access (Riot Games Open Access):
+Scouting reads the hackathon's official GRID data from a **local clone** of [cloud9esports/stl-hackathon-2026-grid-starter](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter), placed next to this project:
 
 ```bash
-cp .env.example .env.local   # then set GRID_API_KEY=...
-npm run dev
+cd ..   # the folder that contains fearless-draft/
+git clone --filter=blob:none --sparse https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git
+cd stl-hackathon-2026-grid-starter
+git sparse-checkout set meta lol
 ```
 
-The key stays on the server: the browser calls `/api/grid/opponent`, which queries GRID's Central Data API (team and series lookup) and Series State API (draft actions). The rest of the app works without a key.
+Then run `npm run dev` and use **Scout opponent**. Picks come from `meta/rosters.csv`; bans are streamed from each series' event feed (`lol/*.jsonl.zst`, Node 24's built-in zstd). Set `STL_DATA_DIR` if the clone lives elsewhere.
+
+The data is licensed only for building and judging hackathon projects: it is never committed, bundled or deployed (see `.gitignore`), so scouting is not available on the public demo. As a fallback the server can use the GRID Open Access API when `GRID_API_KEY` is set (`.env.example`).
 
 ## Scripts
 
@@ -59,7 +63,7 @@ The key stays on the server: the browser calls `/api/grid/opponent`, which queri
 
 - Next.js (App Router), React, TypeScript (strict), Tailwind CSS.
 - All draft and Fearless rules are plain functions in `src/lib/draft/` (`order.ts`, `fearless.ts`, `series.ts`). Each takes the current series and returns a new one, and the UI is a thin layer on top. That makes the rules unit-testable and gives undo/redo for free.
-- GRID integration lives in `src/lib/grid/`. Tests mock `fetch` and use synthetic data, so they run without a key.
+- GRID integration lives in `src/lib/grid/`: `localData.ts` (hackathon data files) and `client.ts` (Open Access API). Tests use synthetic data only.
 
 ## JetBrains tools
 
