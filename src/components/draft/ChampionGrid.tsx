@@ -14,6 +14,8 @@ export function ChampionGrid(props: {
   /** Team owning the selected slot; per-team Fearless locks depend on it. */
   forTeamId: TeamId | null;
   teamName: (id: TeamId) => string;
+  /** "backup": champions already in this draft stay clickable (a backup can be a planned ban). */
+  mode: "pick" | "backup";
   onPick: (championId: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -27,7 +29,7 @@ export function ChampionGrid(props: {
   const lockInfo = useMemo(() => new Map(props.pool.locks.map((l) => [l.championId, l])), [props.pool.locks]);
 
   const visible = filterChampions(props.champions, query, tag).filter(
-    (c) => !hideLocked || (isFree(c.id) && !usedThisGame.has(c.id)),
+    (c) => !hideLocked || (isFree(c.id) && (props.mode === "backup" || !usedThisGame.has(c.id))),
   );
 
   function isFree(id: string) {
@@ -38,7 +40,13 @@ export function ChampionGrid(props: {
   }
 
   return (
-    <section aria-label="Champions" className="flex flex-col gap-2 rounded-lg border border-zinc-800 p-3">
+    <section
+      aria-label="Champions"
+      className={`flex flex-col gap-2 rounded-lg border p-3 ${props.mode === "backup" ? "border-amber-600" : "border-zinc-800"}`}
+    >
+      {props.mode === "backup" && (
+        <p className="text-xs text-amber-400">Backup mode: clicking a champion adds it as a backup for the selected slot.</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="search"
@@ -71,7 +79,7 @@ export function ChampionGrid(props: {
         {visible.map((c) => {
           const lock = lockInfo.get(c.id);
           const locked = !isFree(c.id);
-          const used = usedThisGame.has(c.id);
+          const used = props.mode === "pick" && usedThisGame.has(c.id);
           const title = locked && lock
             ? `${c.name} — picked by ${props.teamName(lock.pickedBy)} in G${lock.gameNumber}`
             : used

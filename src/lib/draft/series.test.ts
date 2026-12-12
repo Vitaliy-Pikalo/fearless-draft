@@ -5,6 +5,7 @@ import {
   createHistory,
   createSeries,
   findConflicts,
+  findStaleAlternatives,
   pushAction,
   redo,
   sideChooserFor,
@@ -144,6 +145,68 @@ describe("results", () => {
     s = ok(s, { type: "clearResult", game: 3 });
     expect(s.status).toBe("live");
     expect(s.games.map((g) => g.status)).toEqual(["completed", "completed", "planned", "planned", "planned"]);
+  });
+});
+
+describe("planning: notes and alternatives", () => {
+  it("sets and clears a slot note (trimmed; empty removes it)", () => {
+    let s = ok(fresh(), { type: "setNote", game: 1, slot: 6, note: "  flex pick, hide role  " });
+    expect(s.games[0].actions[6].note).toBe("flex pick, hide role");
+    s = ok(s, { type: "setNote", game: 1, slot: 6, note: "   " });
+    expect(s.games[0].actions[6]).not.toHaveProperty("note");
+  });
+
+  it("caps note length", () => {
+    const s = ok(fresh(), { type: "setNote", game: 1, slot: 6, note: "x".repeat(500) });
+    expect(s.games[0].actions[6].note).toHaveLength(280);
+  });
+
+  it("adds alternatives in priority order, without duplicates, max 3", () => {
+    let s = fresh();
+    for (const c of ["Azir", "Orianna", "Azir", "Taliyah", "Syndra"]) {
+      s = ok(s, { type: "addAlternative", game: 1, slot: 6, championId: c });
+    }
+    expect(s.games[0].actions[6].alternatives).toEqual(["Azir", "Orianna", "Taliyah"]);
+  });
+
+  it("rejects an alternative that is fearless-locked for that team", () => {
+    const s = ok(fresh(), { type: "assign", game: 1, slot: 6, championId: "Azir" });
+    expect(applyAction(s, { type: "addAlternative", game: 2, slot: 6, championId: "Azir" }, T1)).toEqual({
+      ok: false,
+      reason: "fearless-locked",
+    });
+  });
+
+  it("rejects the slot's own champion as its alternative", () => {
+    const s = ok(fresh(), { type: "assign", game: 1, slot: 6, championId: "Azir" });
+    expect(applyAction(s, { type: "addAlternative", game: 1, slot: 6, championId: "Azir" }, T1)).toEqual({
+      ok: false,
+      reason: "already-in-slot",
+    });
+  });
+
+  it("removes an alternative", () => {
+    let s = ok(fresh(), { type: "addAlternative", game: 1, slot: 6, championId: "Azir" });
+    s = ok(s, { type: "addAlternative", game: 1, slot: 6, championId: "Orianna" });
+    s = ok(s, { type: "removeAlternative", game: 1, slot: 6, championId: "Azir" });
+    expect(s.games[0].actions[6].alternatives).toEqual(["Orianna"]);
+    s = ok(s, { type: "removeAlternative", game: 1, slot: 6, championId: "Orianna" });
+    expect(s.games[0].actions[6]).not.toHaveProperty("alternatives");
+  });
+
+  it("assigning a champion drops it from that slot's alternatives", () => {
+    let s = ok(fresh(), { type: "addAlternative", game: 1, slot: 6, championId: "Azir" });
+    s = ok(s, { type: "addAlternative", game: 1, slot: 6, championId: "Orianna" });
+    s = ok(s, { type: "assign", game: 1, slot: 6, championId: "Azir" });
+    expect(s.games[0].actions[6]).toMatchObject({ championId: "Azir", alternatives: ["Orianna"] });
+  });
+});
+
+describe("findStaleAlternatives", () => {
+  it("flags backups that an earlier game now locks", () => {
+    let s = ok(fresh(), { type: "addAlternative", game: 3, slot: 6, championId: "Azir" });
+    s = ok(s, { type: "assign", game: 1, slot: 7, championId: "Azir" });
+    expect(findStaleAlternatives(s)).toEqual([{ game: 3, slot: 6, championId: "Azir" }]);
   });
 });
 

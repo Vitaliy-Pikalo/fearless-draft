@@ -1,5 +1,6 @@
 import type {
   ChampionId,
+  DraftAction,
   DraftSlotIndex,
   FearlessRules,
   Game,
@@ -10,7 +11,7 @@ import type {
   Team,
   TeamId,
 } from "@/types/draft";
-import { buildFearlessPool, canAssign, type AssignResult } from "./fearless";
+import { buildFearlessPool, canAssign, isChampionAvailable, type AssignResult } from "./fearless";
 import { createEmptyDraft } from "./order";
 
 export const DEFAULT_RULES: FearlessRules = { scope: "series-wide", resetOnDecider: false };
@@ -66,13 +67,20 @@ export type SeriesAction =
   | { type: "setSides"; game: GameNumber; blueTeamId: TeamId; sideChosenBy?: TeamId }
   | { type: "setResult"; game: GameNumber; winnerTeamId: TeamId }
   | { type: "clearResult"; game: GameNumber }
-  | { type: "renameTeam"; teamId: TeamId; name: string; shortName: string };
+  | { type: "renameTeam"; teamId: TeamId; name: string; shortName: string }
+  | { type: "setNote"; game: GameNumber; slot: DraftSlotIndex; note: string }
+  | { type: "addAlternative"; game: GameNumber; slot: DraftSlotIndex; championId: ChampionId }
+  | { type: "removeAlternative"; game: GameNumber; slot: DraftSlotIndex; championId: ChampionId };
+
+export const MAX_ALTERNATIVES = 3;
+export const MAX_NOTE_LENGTH = 280;
 
 export type ActionError =
   | Extract<AssignResult, { ok: false }>["reason"]
   | "unknown-game"
   | "unknown-team"
   | "invalid-name"
+  | "already-in-slot"
   | "game-not-played"
   | "draft-not-empty";
 
@@ -105,7 +113,40 @@ export function applyAction(series: Series, action: SeriesAction, now: IsoDateTi
     case "assign": {
       const check = canAssign(game, buildFearlessPool(series, game.number), action.slot, action.championId);
       if (!check.ok) return fail(check.reason);
-      updated = withSlot(game, action.slot, action.championId);
+      updated = updateSlot(withSlot(game, action.slot, action.championId), action.slot, (a) =>
+        withAlternatives(a, (a.alternatives ?? []).filter((c) => c !== action.championId)),
+      );
+      break;
+    }
+    case "setNote": {
+      if (!game.actions.some((a) => a.slot === action.slot)) return fail("unknown-slot");
+      const note = action.note.trim().slice(0, MAX_NOTE_LENGTH);
+      updated = updateSlot(game, action.slot, (a) => {
+        const { note: _old, ...rest } = a;
+        void _old;
+        return note ? { ...rest, note } : rest;
+      });
+      break;
+    }
+    case "addAlternative": {
+      const target = game.actions.find((a) => a.slot === action.slot);
+      if (!target) return fail("unknown-slot");
+      if (target.championId === action.championId) return fail("already-in-slot");
+      if (!isChampionAvailable(buildFearlessPool(series, game.number), action.championId, target.teamId)) {
+        return fail("fearless-locked");
+      }
+      const current = target.alternatives ?? [];
+      const next = current.includes(action.championId)
+        ? current
+        : [...current, action.championId].slice(0, MAX_ALTERNATIVES);
+      updated = updateSlot(game, action.slot, (a) => withAlternatives(a, next));
+      break;
+    }
+    case "removeAlternative": {
+      if (!game.actions.some((a) => a.slot === action.slot)) return fail("unknown-slot");
+      updated = updateSlot(game, action.slot, (a) =>
+        withAlternatives(a, (a.alternatives ?? []).filter((c) => c !== action.championId)),
+      );
       break;
     }
     case "clear": {
@@ -146,7 +187,18 @@ export function applyAction(series: Series, action: SeriesAction, now: IsoDateTi
 }
 
 function withSlot(game: Game, slot: DraftSlotIndex, championId: ChampionId | null): Game {
-  return { ...game, actions: game.actions.map((a) => (a.slot === slot ? { ...a, championId } : a)) };
+  return updateSlot(game, slot, (a) => ({ ...a, championId }));
+}
+
+function updateSlot(game: Game, slot: DraftSlotIndex, fn: (a: DraftAction) => DraftAction): Game {
+  return { ...game, actions: game.actions.map((a) => (a.slot === slot ? fn(a) : a)) };
+}
+
+/** Sets alternatives, dropping the key entirely when the list is empty. */
+function withAlternatives(a: DraftAction, alternatives: ChampionId[]): DraftAction {
+  const { alternatives: _old, ...rest } = a;
+  void _old;
+  return alternatives.length ? { ...rest, alternatives } : rest;
 }
 
 /** Recompute game/series status from results: games after the clinching game are not-played. */
@@ -219,6 +271,26 @@ export function findConflicts(series: Series): DraftConflict[] {
           ? [{ game: g.number, slot: a.slot, championId: a.championId, reason: "fearless-locked" }]
           : [];
       });
+    });
+}
+
+export interface StaleAlternative {
+  game: GameNumber;
+  slot: DraftSlotIndex;
+  championId: ChampionId;
+}
+
+/** Backup picks that an earlier game has since locked (they can no longer be used). */
+export function findStaleAlternatives(series: Series): StaleAlternative[] {
+  return sortedGames(series)
+    .filter((g) => g.status !== "not-played")
+    .flatMap((g) => {
+      const pool = buildFearlessPool(series, g.number);
+      return g.actions.flatMap((a) =>
+        (a.alternatives ?? [])
+          .filter((c) => !isChampionAvailable(pool, c, a.teamId))
+          .map((championId) => ({ game: g.number, slot: a.slot, championId })),
+      );
     });
 }
 

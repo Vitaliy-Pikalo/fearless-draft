@@ -10,4 +10,5 @@ export const ACTION_ERROR_MESSAGES: Record<ActionError, string> = {
   "invalid-name": "Team names can't be empty.",
   "game-not-played": "The series was decided before this game.",
   "draft-not-empty": "Clear this game's draft before swapping sides.",
+  "already-in-slot": "That champion is already the main pick for this slot.",
 };

@@ -82,7 +82,7 @@ function Slot(props: {
         aria-label={`${label}${champ ? `: ${champ.name}` : ", empty"}`}
         title={label}
         className={[
-          "flex w-full items-center gap-2 rounded border bg-zinc-900 text-left text-sm disabled:opacity-40",
+          "relative flex w-full items-center gap-2 rounded border bg-zinc-900 text-left text-sm disabled:opacity-40",
           props.compact ? "aspect-square justify-center p-0.5" : "p-1.5",
           conflict ? "border-red-500" : "border-zinc-800",
           selected ? `ring-2 ${props.ring}` : props.nextSlot === a.slot ? "border-dashed border-zinc-500" : "",
@@ -104,6 +104,20 @@ function Slot(props: {
         ) : (
           <span className="flex h-10 items-center px-1 text-xs text-zinc-600">{props.compact ? a.slot + 1 : label}</span>
         )}
+        {!props.compact && (a.alternatives?.length || a.note) ? (
+          <span className="ml-auto flex shrink-0 items-center gap-1 pr-1" title={planTitle(a, props.champions)}>
+            {a.alternatives?.map((id) => {
+              const alt = props.champions.get(id);
+              return alt ? (
+                <ChampionIcon key={id} version={props.version} id={alt.id} name={alt.name} size={18} className="opacity-70" />
+              ) : null;
+            })}
+            {a.note && <span aria-label="has note" className="text-xs text-zinc-400">✎</span>}
+          </span>
+        ) : null}
+        {props.compact && (a.alternatives?.length || a.note) ? (
+          <span className="absolute bottom-0 right-0 h-1.5 w-1.5 rounded-full bg-amber-400" title={planTitle(a, props.champions)} />
+        ) : null}
       </button>
       {a.championId && !props.readOnly && (
         <button
@@ -117,4 +131,13 @@ function Slot(props: {
       )}
     </div>
   );
+}
+
+function planTitle(a: DraftAction, champions: Map<string, Champion>): string {
+  const parts: string[] = [];
+  if (a.alternatives?.length) {
+    parts.push(`Backups: ${a.alternatives.map((id) => champions.get(id)?.name ?? id).join(" > ")}`);
+  }
+  if (a.note) parts.push(`Note: ${a.note}`);
+  return parts.join("\n");
 }

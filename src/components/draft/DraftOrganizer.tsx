@@ -10,6 +10,7 @@ import {
   createHistory,
   createSeries,
   findConflicts,
+  findStaleAlternatives,
   pushAction,
   redo,
   undo,
@@ -21,6 +22,7 @@ import { ChampionGrid } from "./ChampionGrid";
 import { GameControls } from "./GameControls";
 import { LockedPool } from "./LockedPool";
 import { SeriesBar } from "./SeriesBar";
+import { SlotPlanner, type GridMode } from "./SlotPlanner";
 import { TeamColumn } from "./TeamColumn";
 
 const DEFAULT_TEAMS: [Team, Team] = [
@@ -47,11 +49,13 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
   const [gameNo, setGameNo] = useState<GameNumber>(1);
   const [selectedSlot, setSelectedSlot] = useState<DraftSlotIndex | null>(0);
   const [error, setError] = useState<string | null>(null);
+  const [gridMode, setGridMode] = useState<GridMode>("pick");
 
   const series = history.present;
   const game = series.games.find((g) => g.number === gameNo)!;
   const pool = useMemo(() => buildFearlessPool(series, gameNo), [series, gameNo]);
   const conflicts = useMemo(() => findConflicts(series), [series]);
+  const stale = useMemo(() => findStaleAlternatives(series), [series]);
   const byId = useMemo(() => new Map<string, Champion>(data.champions.map((c) => [c.id, c])), [data.champions]);
   const teamName = useCallback((id: string) => series.teams.find((t) => t.id === id)?.shortName ?? id, [series.teams]);
 
@@ -74,6 +78,10 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
   const pick = (championId: string) => {
     if (selectedSlot === null) {
       setError("Select a draft slot first.");
+      return;
+    }
+    if (gridMode === "backup") {
+      dispatch({ type: "addAlternative", game: gameNo, slot: selectedSlot, championId });
       return;
     }
     const next = dispatch({ type: "assign", game: gameNo, slot: selectedSlot, championId });
@@ -121,14 +129,16 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
   }, [selectedSlot, clearSlot]);
 
   const gameConflicts = conflicts.filter((c) => c.game === gameNo);
-  const selectedTeamId = selectedSlot === null ? null : game.actions.find((a) => a.slot === selectedSlot)!.teamId;
+  const gameStale = stale.filter((c) => c.game === gameNo);
+  const selectedAction = selectedSlot === null ? null : game.actions.find((a) => a.slot === selectedSlot)!;
+  const selectedTeamId = selectedAction?.teamId ?? null;
   const columnProps = {
     game,
     champions: byId,
     version: data.version,
     selectedSlot,
     nextSlot: nextOpenSlot(game.actions),
-    conflictSlots: new Set(gameConflicts.map((c) => c.slot)),
+    conflictSlots: new Set([...gameConflicts, ...gameStale].map((c) => c.slot)),
     onSelect: setSelectedSlot,
     onClear: clearSlot,
     readOnly: game.status === "not-played",
@@ -150,10 +160,7 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
       />
 
       <p role="status" aria-live="polite" className="min-h-5 text-sm text-amber-400">
-        {error ??
-          (gameConflicts.length > 0
-            ? `${gameConflicts.length} pick(s) in this game are now locked by an earlier game — highlighted in red.`
-            : "")}
+        {error ?? planWarning(gameConflicts.length, gameStale.length)}
       </p>
 
       <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)_260px]">
@@ -171,9 +178,21 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
               game={game}
               forTeamId={selectedTeamId}
               teamName={teamName}
+              mode={gridMode}
               onPick={pick}
             />
           )}
+          <SlotPlanner
+            game={game}
+            action={selectedAction}
+            mode={gridMode}
+            onModeChange={setGridMode}
+            champions={byId}
+            version={data.version}
+            teamName={teamName}
+            staleBackups={new Set(gameStale.filter((c) => c.slot === selectedSlot).map((c) => c.championId))}
+            dispatch={dispatch}
+          />
           <GameControls series={series} game={game} teamName={teamName} dispatch={dispatch} />
           <LockedPool pool={pool} champions={byId} version={data.version} teamName={teamName} />
         </div>
@@ -181,4 +200,11 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
       </div>
     </>
   );
+}
+
+function planWarning(lockedPicks: number, lockedBackups: number): string {
+  const parts: string[] = [];
+  if (lockedPicks > 0) parts.push(`${lockedPicks} pick(s) in this game are now locked by an earlier game.`);
+  if (lockedBackups > 0) parts.push(`${lockedBackups} backup(s) in this game are now locked.`);
+  return parts.length ? `${parts.join(" ")} Affected slots are outlined in red.` : "";
 }
