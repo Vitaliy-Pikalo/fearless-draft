@@ -27,17 +27,18 @@ export function SeriesBar(props: {
   onRename: (teamId: TeamId, shortName: string) => void;
 }) {
   const { series } = props;
-  const [linkCopied, setLinkCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const wins = winsByTeam(series);
   const [a, b] = series.teams;
 
   const sharePlan = async () => {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/#plan=${encodeSeries(series)}`);
-      setLinkCopied(true);
+      setCopyState("copied");
     } catch {
-      setLinkCopied(false);
+      setCopyState("failed"); // clipboard blocked (permissions, insecure origin)
     }
+    window.setTimeout(() => setCopyState("idle"), 2500);
   };
 
   return (
@@ -55,7 +56,9 @@ export function SeriesBar(props: {
         </div>
 
         <div className="flex gap-1">
-          <Btn onClick={sharePlan}>{linkCopied ? "Link copied" : "Share"}</Btn>
+          <Btn onClick={sharePlan} title="Copy a link that opens this plan on another device" aria-live="polite">
+            {copyState === "copied" ? "Link copied" : copyState === "failed" ? "Copy failed" : "Share"}
+          </Btn>
           <Btn onClick={props.onUndo} disabled={!props.canUndo} title="Undo (Ctrl+Z)">Undo</Btn>
           <Btn onClick={props.onRedo} disabled={!props.canRedo} title="Redo (Ctrl+Y)">Redo</Btn>
           <Btn onClick={props.onLoadExample} title="Load a made-up example plan">Load example</Btn>

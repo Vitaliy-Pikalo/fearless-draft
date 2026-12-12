@@ -62,6 +62,10 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
       ? decodeSeries(hash.slice("#plan=".length), new Date().toISOString())
       : null;
   });
+  // A #plan= link that fails to decode (truncated, edited, or breaking a rule) gets a message instead of silence.
+  const [badShareLink, setBadShareLink] = useState(
+    () => window.location.hash.startsWith("#plan=") && incomingShare === null,
+  );
   const [gridMode, setGridMode] = useState<GridMode>("pick");
   const [scoutReport, setScoutReport] = useState<OpponentReport | null>(() => loadStoredReport());
   const scoutPicks = useMemo(
@@ -95,6 +99,11 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
 
   const discardSharedPlan = () => {
     setIncomingShare(null);
+    clearShareHash();
+  };
+
+  const dismissBadShareLink = () => {
+    setBadShareLink(false);
     clearShareHash();
   };
 
@@ -205,6 +214,15 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
           <span className="mr-auto">Opened a shared plan</span>
           <Btn onClick={keepSharedPlan}>Keep it</Btn>
           <Btn onClick={discardSharedPlan}>Discard</Btn>
+        </section>
+      )}
+
+      {badShareLink && (
+        <section role="alert" className="flex flex-wrap items-center gap-3 rounded border border-amber-800 bg-amber-950/40 px-3 py-2 text-sm text-amber-200">
+          <span className="mr-auto">
+            This share link couldn&apos;t be opened. It may be cut off or edited. Your saved plan is unchanged.
+          </span>
+          <Btn onClick={dismissBadShareLink}>Dismiss</Btn>
         </section>
       )}
 
