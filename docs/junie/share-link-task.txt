@@ -1,0 +1,29 @@
+﻿Add a "Share plan" feature to this Next.js app (Fearless Draft Organizer).
+Read .junie/AGENTS.md and src/lib/draft/series.ts first.
+
+Goal: a coach can copy a link that opens their exact Bo5 plan on another device.
+
+Requirements
+1. New pure module src/lib/share.ts:
+   - encodeSeries(series: Series): string  -> compact, URL-safe (base64url) string
+   - decodeSeries(code: string, now: string): Series | null
+   - Use a compact versioned format (v1): team names, per-game sides, the
+     championId per slot (null for empty), alternatives, notes, results.
+     Do NOT serialize the whole Series object as-is.
+   - decodeSeries must REBUILD the series with createSeries() + applyAction()
+     so shared data can never break Fearless rules. Return null on any
+     malformed input or rejected action. Never throw.
+2. Unit tests in src/lib/share.test.ts: round-trip of exampleSeries()
+   (src/lib/draft/example.ts), garbage input -> null, a code that breaks a
+   Fearless rule -> null, and a check that the example's code is under 2,000
+   characters.
+3. UI:
+   - "Share" button in SeriesBar: puts `${origin}/#plan=<code>` on the
+     clipboard and shows "Link copied".
+   - On load, if location.hash has #plan=, decode it and show a banner:
+     "Opened a shared plan" with [Keep it] (replaces the saved plan, clears
+     the hash) and [Discard] (keeps the saved plan, clears the hash).
+     Don't overwrite the saved plan before the user clicks Keep it.
+4. No new dependencies. Keep all logic in src/lib, UI in src/components/draft.
+5. When done run: npm run lint, npm run typecheck, npm test, npm run build,
+   and fix anything that fails. Don't commit; leave the changes uncommitted.
