@@ -18,11 +18,12 @@ import {
   type SeriesHistory,
 } from "@/lib/draft/series";
 import { loadSeries, saveSeries } from "@/lib/storage";
+import { decodeSeries } from "@/lib/share";
 import { EXAMPLE_SERIES_ID, exampleSeries } from "@/lib/draft/example";
 import { ChampionGrid } from "./ChampionGrid";
 import { GameControls } from "./GameControls";
 import { LockedPool } from "./LockedPool";
-import { SeriesBar } from "./SeriesBar";
+import { Btn, SeriesBar } from "./SeriesBar";
 import { SlotPlanner, type GridMode } from "./SlotPlanner";
 import { OpponentScout, loadStoredReport } from "./OpponentScout";
 import type { OpponentReport } from "@/lib/grid/types";
@@ -55,6 +56,12 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
   const [gameNo, setGameNo] = useState<GameNumber>(1);
   const [selectedSlot, setSelectedSlot] = useState<DraftSlotIndex | null>(0);
   const [error, setError] = useState<string | null>(null);
+  const [incomingShare, setIncomingShare] = useState<Series | null>(() => {
+    const hash = window.location.hash;
+    return hash.startsWith("#plan=")
+      ? decodeSeries(hash.slice("#plan=".length), new Date().toISOString())
+      : null;
+  });
   const [gridMode, setGridMode] = useState<GridMode>("pick");
   const [scoutReport, setScoutReport] = useState<OpponentReport | null>(() => loadStoredReport());
   const scoutPicks = useMemo(
@@ -71,6 +78,25 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
   const teamName = useCallback((id: string) => series.teams.find((t) => t.id === id)?.shortName ?? id, [series.teams]);
 
   useEffect(() => saveSeries(series), [series]);
+
+  const clearShareHash = () => {
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
+  };
+
+  const keepSharedPlan = () => {
+    if (!incomingShare) return;
+    setHistory(createHistory(incomingShare));
+    setGameNo(1);
+    setSelectedSlot(nextOpenSlot(incomingShare.games[0].actions));
+    setError(null);
+    setIncomingShare(null);
+    clearShareHash();
+  };
+
+  const discardSharedPlan = () => {
+    setIncomingShare(null);
+    clearShareHash();
+  };
 
   const dispatch = useCallback(
     (action: SeriesAction): SeriesHistory | null => {
@@ -173,6 +199,14 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
         onLoadExample={loadExample}
         onRename={(teamId, shortName) => dispatch({ type: "renameTeam", teamId, name: shortName, shortName })}
       />
+
+      {incomingShare && (
+        <section aria-label="Shared plan" className="flex flex-wrap items-center gap-3 rounded border border-sky-800 bg-sky-950/40 px-3 py-2 text-sm text-sky-200">
+          <span className="mr-auto">Opened a shared plan</span>
+          <Btn onClick={keepSharedPlan}>Keep it</Btn>
+          <Btn onClick={discardSharedPlan}>Discard</Btn>
+        </section>
+      )}
 
       {series.id === EXAMPLE_SERIES_ID && (
         <p className="rounded border border-sky-900 bg-sky-950/40 px-3 py-2 text-sm text-sky-200">

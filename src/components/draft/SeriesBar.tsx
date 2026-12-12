@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import type { GameNumber, Series, TeamId } from "@/types/draft";
 import { winsByTeam } from "@/lib/draft/series";
+import { encodeSeries } from "@/lib/share";
 
 const STATUS_LABEL = {
   planned: "plan",
@@ -25,8 +27,18 @@ export function SeriesBar(props: {
   onRename: (teamId: TeamId, shortName: string) => void;
 }) {
   const { series } = props;
+  const [linkCopied, setLinkCopied] = useState(false);
   const wins = winsByTeam(series);
   const [a, b] = series.teams;
+
+  const sharePlan = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/#plan=${encodeSeries(series)}`);
+      setLinkCopied(true);
+    } catch {
+      setLinkCopied(false);
+    }
+  };
 
   return (
     <header className="flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
@@ -43,6 +55,7 @@ export function SeriesBar(props: {
         </div>
 
         <div className="flex gap-1">
+          <Btn onClick={sharePlan}>{linkCopied ? "Link copied" : "Share"}</Btn>
           <Btn onClick={props.onUndo} disabled={!props.canUndo} title="Undo (Ctrl+Z)">Undo</Btn>
           <Btn onClick={props.onRedo} disabled={!props.canRedo} title="Redo (Ctrl+Y)">Redo</Btn>
           <Btn onClick={props.onLoadExample} title="Load a made-up example plan">Load example</Btn>
