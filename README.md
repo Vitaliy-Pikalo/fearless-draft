@@ -67,7 +67,7 @@ The data is licensed only for building and judging hackathon projects: it is nev
 
 ## JetBrains tools
 
-Built in WebStorm with Junie (via JetBrains Air). Project settings (`.idea/`) and Junie guidelines (`.junie/AGENTS.md`) are committed. (Details to be added.)
+Built in WebStorm 2026.3 with the Junie coding agent (CLI). The share-link feature was implemented by Junie from a written task (commit `771a9bf`). Project settings (`.idea/`), Junie guidelines (`.junie/AGENTS.md`) and the Junie task and run log (`docs/junie/`) are committed. Full story: **[AI_SHOWCASE.md](AI_SHOWCASE.md)**.
 
 ## License
 
