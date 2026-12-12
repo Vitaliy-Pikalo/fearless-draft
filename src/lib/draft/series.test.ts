@@ -147,6 +147,24 @@ describe("results", () => {
   });
 });
 
+describe("renameTeam", () => {
+  it("renames a team and keeps its id", () => {
+    const r = applyAction(fresh(), { type: "renameTeam", teamId: "tl", name: "FlyQuest", shortName: "FLY" }, T1);
+    expect(r.ok && r.series.teams[1]).toEqual({ id: "tl", name: "FlyQuest", shortName: "FLY" });
+  });
+
+  it("rejects an unknown team or blank names", () => {
+    expect(applyAction(fresh(), { type: "renameTeam", teamId: "x", name: "A", shortName: "A" }, T1)).toEqual({
+      ok: false,
+      reason: "unknown-team",
+    });
+    expect(applyAction(fresh(), { type: "renameTeam", teamId: "tl", name: " ", shortName: "A" }, T1)).toEqual({
+      ok: false,
+      reason: "invalid-name",
+    });
+  });
+});
+
 describe("sideChooserFor", () => {
   it("is the loser of the previous game, undefined for game 1 or an unfinished previous game", () => {
     const s = ok(fresh(), { type: "setResult", game: 1, winnerTeamId: "c9" });

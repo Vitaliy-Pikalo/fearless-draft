@@ -65,12 +65,14 @@ export type SeriesAction =
   | { type: "clear"; game: GameNumber; slot: DraftSlotIndex }
   | { type: "setSides"; game: GameNumber; blueTeamId: TeamId; sideChosenBy?: TeamId }
   | { type: "setResult"; game: GameNumber; winnerTeamId: TeamId }
-  | { type: "clearResult"; game: GameNumber };
+  | { type: "clearResult"; game: GameNumber }
+  | { type: "renameTeam"; teamId: TeamId; name: string; shortName: string };
 
 export type ActionError =
   | Extract<AssignResult, { ok: false }>["reason"]
   | "unknown-game"
   | "unknown-team"
+  | "invalid-name"
   | "game-not-played"
   | "draft-not-empty";
 
@@ -80,6 +82,18 @@ const fail = (reason: ActionError): ActionResult => ({ ok: false, reason });
 
 /** Pure reducer: returns a new Series, never mutates the input. */
 export function applyAction(series: Series, action: SeriesAction, now: IsoDateTime): ActionResult {
+  if (action.type === "renameTeam") {
+    const name = action.name.trim();
+    const shortName = action.shortName.trim();
+    if (!series.teams.some((t) => t.id === action.teamId)) return fail("unknown-team");
+    if (!name || !shortName) return fail("invalid-name");
+    const teams = series.teams.map((t) => (t.id === action.teamId ? { ...t, name, shortName } : t)) as [
+      Team,
+      Team,
+    ];
+    return { ok: true, series: { ...series, teams, updatedAt: now } };
+  }
+
   const game = series.games.find((g) => g.number === action.game);
   if (!game) return fail("unknown-game");
   if (game.status === "not-played") return fail("game-not-played");

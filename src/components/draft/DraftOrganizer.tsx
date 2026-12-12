@@ -1,0 +1,184 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Champion, DraftSlotIndex, GameNumber, Series, Team } from "@/types/draft";
+import type { ChampionData } from "@/lib/champions";
+import { buildFearlessPool } from "@/lib/draft/fearless";
+import { ACTION_ERROR_MESSAGES } from "@/lib/draft/messages";
+import { nextOpenSlot } from "@/lib/draft/order";
+import {
+  createHistory,
+  createSeries,
+  findConflicts,
+  pushAction,
+  redo,
+  undo,
+  type SeriesAction,
+  type SeriesHistory,
+} from "@/lib/draft/series";
+import { loadSeries, saveSeries } from "@/lib/storage";
+import { ChampionGrid } from "./ChampionGrid";
+import { GameControls } from "./GameControls";
+import { LockedPool } from "./LockedPool";
+import { SeriesBar } from "./SeriesBar";
+import { TeamColumn } from "./TeamColumn";
+
+const DEFAULT_TEAMS: [Team, Team] = [
+  { id: "team-a", name: "Cloud9", shortName: "C9" },
+  { id: "team-b", name: "Opponent", shortName: "OPP" },
+];
+
+function newSeries(): Series {
+  return createSeries({
+    id: crypto.randomUUID(),
+    name: "Bo5 Fearless series",
+    teams: DEFAULT_TEAMS,
+    game1BlueTeamId: DEFAULT_TEAMS[0].id,
+    now: new Date().toISOString(),
+  });
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+}
+
+export function DraftOrganizer({ data }: { data: ChampionData }) {
+  const [history, setHistory] = useState<SeriesHistory>(() => createHistory(loadSeries() ?? newSeries()));
+  const [gameNo, setGameNo] = useState<GameNumber>(1);
+  const [selectedSlot, setSelectedSlot] = useState<DraftSlotIndex | null>(0);
+  const [error, setError] = useState<string | null>(null);
+
+  const series = history.present;
+  const game = series.games.find((g) => g.number === gameNo)!;
+  const pool = useMemo(() => buildFearlessPool(series, gameNo), [series, gameNo]);
+  const conflicts = useMemo(() => findConflicts(series), [series]);
+  const byId = useMemo(() => new Map<string, Champion>(data.champions.map((c) => [c.id, c])), [data.champions]);
+  const teamName = useCallback((id: string) => series.teams.find((t) => t.id === id)?.shortName ?? id, [series.teams]);
+
+  useEffect(() => saveSeries(series), [series]);
+
+  const dispatch = useCallback(
+    (action: SeriesAction): SeriesHistory | null => {
+      const r = pushAction(history, action, new Date().toISOString());
+      if (!r.ok) {
+        setError(ACTION_ERROR_MESSAGES[r.reason]);
+        return null;
+      }
+      setHistory(r.history);
+      setError(null);
+      return r.history;
+    },
+    [history],
+  );
+
+  const pick = (championId: string) => {
+    if (selectedSlot === null) {
+      setError("Select a draft slot first.");
+      return;
+    }
+    const next = dispatch({ type: "assign", game: gameNo, slot: selectedSlot, championId });
+    if (next) setSelectedSlot(nextOpenSlot(next.present.games.find((g) => g.number === gameNo)!.actions));
+  };
+
+  const clearSlot = useCallback(
+    (slot: DraftSlotIndex) => {
+      if (dispatch({ type: "clear", game: gameNo, slot })) setSelectedSlot(slot);
+    },
+    [dispatch, gameNo],
+  );
+
+  const selectGame = (n: GameNumber) => {
+    setGameNo(n);
+    setSelectedSlot(nextOpenSlot(series.games.find((g) => g.number === n)!.actions));
+    setError(null);
+  };
+
+  const resetSeries = () => {
+    if (!window.confirm("Start a new series? The current plan will be lost.")) return;
+    setHistory(createHistory(newSeries()));
+    setGameNo(1);
+    setSelectedSlot(0);
+    setError(null);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        setHistory(undo);
+      } else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) {
+        e.preventDefault();
+        setHistory(redo);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedSlot !== null) {
+        e.preventDefault();
+        clearSlot(selectedSlot);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedSlot, clearSlot]);
+
+  const gameConflicts = conflicts.filter((c) => c.game === gameNo);
+  const selectedTeamId = selectedSlot === null ? null : game.actions.find((a) => a.slot === selectedSlot)!.teamId;
+  const columnProps = {
+    game,
+    champions: byId,
+    version: data.version,
+    selectedSlot,
+    nextSlot: nextOpenSlot(game.actions),
+    conflictSlots: new Set(gameConflicts.map((c) => c.slot)),
+    onSelect: setSelectedSlot,
+    onClear: clearSlot,
+    readOnly: game.status === "not-played",
+  };
+
+  return (
+    <>
+      <SeriesBar
+        series={series}
+        gameNo={gameNo}
+        conflictGames={new Set(conflicts.map((c) => c.game))}
+        canUndo={history.past.length > 0}
+        canRedo={history.future.length > 0}
+        onSelectGame={selectGame}
+        onUndo={() => setHistory(undo)}
+        onRedo={() => setHistory(redo)}
+        onReset={resetSeries}
+        onRename={(teamId, shortName) => dispatch({ type: "renameTeam", teamId, name: shortName, shortName })}
+      />
+
+      <p role="status" aria-live="polite" className="min-h-5 text-sm text-amber-400">
+        {error ??
+          (gameConflicts.length > 0
+            ? `${gameConflicts.length} pick(s) in this game are now locked by an earlier game — highlighted in red.`
+            : "")}
+      </p>
+
+      <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)_260px]">
+        <TeamColumn side="blue" teamName={teamName(game.blueTeamId)} {...columnProps} />
+        <div className="flex min-w-0 flex-col gap-4">
+          {game.status === "not-played" ? (
+            <p className="rounded-lg border border-zinc-800 p-6 text-center text-zinc-400">
+              Not played — the series was decided before game {gameNo}.
+            </p>
+          ) : (
+            <ChampionGrid
+              champions={data.champions}
+              version={data.version}
+              pool={pool}
+              game={game}
+              forTeamId={selectedTeamId}
+              teamName={teamName}
+              onPick={pick}
+            />
+          )}
+          <GameControls series={series} game={game} teamName={teamName} dispatch={dispatch} />
+          <LockedPool pool={pool} champions={byId} version={data.version} teamName={teamName} />
+        </div>
+        <TeamColumn side="red" teamName={teamName(game.redTeamId)} {...columnProps} />
+      </div>
+    </>
+  );
+}
