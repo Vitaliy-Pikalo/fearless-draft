@@ -26,6 +26,8 @@ import { LockedPool } from "./LockedPool";
 import { Btn, SeriesBar } from "./SeriesBar";
 import { SlotPlanner, type GridMode } from "./SlotPlanner";
 import { OpponentScout, loadStoredReport } from "./OpponentScout";
+import { ArtModeContext } from "./ArtMode";
+import { ART_MODE_KEY, parseStoredArtMode } from "@/lib/artMode";
 import type { OpponentReport } from "@/lib/grid/types";
 import { TeamColumn } from "./TeamColumn";
 
@@ -68,6 +70,24 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
   );
   const [gridMode, setGridMode] = useState<GridMode>("pick");
   const [scoutReport, setScoutReport] = useState<OpponentReport | null>(() => loadStoredReport());
+  const [showArt, setShowArt] = useState<boolean>(() => {
+    try {
+      return parseStoredArtMode(window.localStorage.getItem(ART_MODE_KEY));
+    } catch {
+      return false;
+    }
+  });
+  const toggleArt = () => {
+    setShowArt((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(ART_MODE_KEY, next ? "1" : "0");
+      } catch {
+        // storage unavailable: the choice lasts for this visit only
+      }
+      return next;
+    });
+  };
   const scoutPicks = useMemo(
     () => new Map((scoutReport?.picks ?? []).map((p) => [p.championId, p.count])),
     [scoutReport],
@@ -194,7 +214,7 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
   };
 
   return (
-    <>
+    <ArtModeContext.Provider value={showArt}>
       <SeriesBar
         series={series}
         gameNo={gameNo}
@@ -206,6 +226,8 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
         onRedo={() => setHistory(redo)}
         onReset={resetSeries}
         onLoadExample={loadExample}
+        showArt={showArt}
+        onToggleArt={toggleArt}
         onRename={(teamId, shortName) => dispatch({ type: "renameTeam", teamId, name: shortName, shortName })}
       />
 
@@ -280,7 +302,7 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
         </div>
         <TeamColumn side="red" teamName={teamName(game.redTeamId)} {...columnProps} />
       </div>
-    </>
+    </ArtModeContext.Provider>
   );
 }
 

@@ -24,6 +24,8 @@ export function SeriesBar(props: {
   onRedo: () => void;
   onReset: () => void;
   onLoadExample: () => void;
+  showArt: boolean;
+  onToggleArt: () => void;
   onRename: (teamId: TeamId, shortName: string) => void;
 }) {
   const { series } = props;
@@ -61,6 +63,13 @@ export function SeriesBar(props: {
           </Btn>
           <Btn onClick={props.onUndo} disabled={!props.canUndo} title="Undo (Ctrl+Z)">Undo</Btn>
           <Btn onClick={props.onRedo} disabled={!props.canRedo} title="Redo (Ctrl+Y)">Redo</Btn>
+          <Btn
+            onClick={props.onToggleArt}
+            aria-pressed={props.showArt}
+            title="Show Riot champion icons instead of name tiles"
+          >
+            {props.showArt ? "Icons: on" : "Icons: off"}
+          </Btn>
           <Btn onClick={props.onLoadExample} title="Load a made-up example plan">Load example</Btn>
           <Btn onClick={props.onReset} title="Start a new series">New series</Btn>
         </div>
