@@ -18,6 +18,7 @@ import {
   type SeriesHistory,
 } from "@/lib/draft/series";
 import { loadSeries, saveSeries } from "@/lib/storage";
+import { EXAMPLE_SERIES_ID, exampleSeries } from "@/lib/draft/example";
 import { ChampionGrid } from "./ChampionGrid";
 import { GameControls } from "./GameControls";
 import { LockedPool } from "./LockedPool";
@@ -47,7 +48,10 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 export function DraftOrganizer({ data }: { data: ChampionData }) {
-  const [history, setHistory] = useState<SeriesHistory>(() => createHistory(loadSeries() ?? newSeries()));
+  const [history, setHistory] = useState<SeriesHistory>(() =>
+    // First visit: start on the example plan so the features are visible right away.
+    createHistory(loadSeries() ?? exampleSeries(new Date().toISOString())),
+  );
   const [gameNo, setGameNo] = useState<GameNumber>(1);
   const [selectedSlot, setSelectedSlot] = useState<DraftSlotIndex | null>(0);
   const [error, setError] = useState<string | null>(null);
@@ -108,13 +112,16 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
     setError(null);
   };
 
-  const resetSeries = () => {
-    if (!window.confirm("Start a new series? The current plan will be lost.")) return;
-    setHistory(createHistory(newSeries()));
+  const replaceSeries = (next: Series, question: string) => {
+    if (!window.confirm(question)) return;
+    setHistory(createHistory(next));
     setGameNo(1);
-    setSelectedSlot(0);
+    setSelectedSlot(nextOpenSlot(next.games[0].actions));
     setError(null);
   };
+  const resetSeries = () => replaceSeries(newSeries(), "Start a new series? The current plan will be lost.");
+  const loadExample = () =>
+    replaceSeries(exampleSeries(new Date().toISOString()), "Load the example plan? The current plan will be lost.");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -163,9 +170,16 @@ export function DraftOrganizer({ data }: { data: ChampionData }) {
         onUndo={() => setHistory(undo)}
         onRedo={() => setHistory(redo)}
         onReset={resetSeries}
+        onLoadExample={loadExample}
         onRename={(teamId, shortName) => dispatch({ type: "renameTeam", teamId, name: shortName, shortName })}
       />
 
+      {series.id === EXAMPLE_SERIES_ID && (
+        <p className="rounded border border-sky-900 bg-sky-950/40 px-3 py-2 text-sm text-sky-200">
+          Example plan (made-up data): G1 is drafted, G2 is half-planned with backups and a note, and G3 shows a
+          conflict flag. Click <span className="font-semibold">New series</span> to start your own.
+        </p>
+      )}
       <p role="status" aria-live="polite" className="min-h-5 text-sm text-amber-400">
         {error ?? planWarning(gameConflicts.length, gameStale.length)}
       </p>

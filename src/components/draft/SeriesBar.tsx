@@ -21,6 +21,7 @@ export function SeriesBar(props: {
   onUndo: () => void;
   onRedo: () => void;
   onReset: () => void;
+  onLoadExample: () => void;
   onRename: (teamId: TeamId, shortName: string) => void;
 }) {
   const { series } = props;
@@ -44,6 +45,7 @@ export function SeriesBar(props: {
         <div className="flex gap-1">
           <Btn onClick={props.onUndo} disabled={!props.canUndo} title="Undo (Ctrl+Z)">Undo</Btn>
           <Btn onClick={props.onRedo} disabled={!props.canRedo} title="Redo (Ctrl+Y)">Redo</Btn>
+          <Btn onClick={props.onLoadExample} title="Load a made-up example plan">Load example</Btn>
           <Btn onClick={props.onReset} title="Start a new series">New series</Btn>
         </div>
       </div>

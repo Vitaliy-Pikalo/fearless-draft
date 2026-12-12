@@ -19,6 +19,7 @@ In Fearless Draft, a champion picked in one game of a series can't be picked aga
 - **Series flow.** Set results, see the score, and get the side chooser for the next game (the loser of the previous game). The series ends at 3 wins.
 - **Opponent scouting with official GRID data.** Enter a team name to pull their recent series from GRID and see what they pick, what they ban, and what gets banned against them. Their pick counts show as badges on the champion grid.
 - **Undo/redo** (Ctrl+Z / Ctrl+Y). The plan is saved in the browser.
+- **Example plan on first visit** (made-up data) so every feature is visible right away; "Load example" brings it back, "New series" starts empty.
 
 ## Run locally
 
