@@ -4,6 +4,8 @@ A coach tool for planning League of Legends pick/ban drafts across a best-of-5 s
 
 Built for the Cloud9 × JetBrains "Sky's the Limit" hackathon (Category 2: League of Legends macro scouting and draft management).
 
+**Live demo:** https://fearless-draft-mu.vercel.app (plans are saved in your browser; opponent scouting needs a GRID key, see below)
+
 ## The problem
 
 In Fearless Draft, a champion picked in one game of a series can't be picked again in later games. A coach preparing a Bo5 has to plan five drafts at once: spending a comfort pick in game 1 removes it from games 2–5 for both teams. Spreadsheets don't enforce that, and they don't tell you when an edit to game 1 breaks your plan for game 3.
